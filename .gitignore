@@ -1,0 +1,28 @@
+# Virtual environments & Python cache
+fyp_env/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Large datasets & cached tensors
+data/
+*.nii
+*.nii.gz
+*.pt
+
+# Model weights, epoch checkpoints & archives (>100MB GitHub limit)
+*.pth
+*.ckpt
+*.zip
+outputs/checkpoints/
+
+# Weights & Biases local logs
+wandb/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

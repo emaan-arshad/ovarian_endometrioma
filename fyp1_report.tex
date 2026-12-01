@@ -1,0 +1,429 @@
+\documentclass[12pt,a4paper]{report}
+
+% Packages
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{cite}
+\usepackage{setspace}
+\usepackage[hidelinks]{hyperref}
+
+\onehalfspacing
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+
+\begin{document}
+
+% ==============================================================================
+% TITLE PAGE
+% ==============================================================================
+\begin{titlepage}
+    \centering
+    \vspace*{0.8cm}
+    {\Large \textbf{FAST National University of Computer and Emerging Sciences}}\\[0.2cm]
+    {\large \textbf{Department of Artificial Intelligence \& Data Science}}\\
+    {\large Karachi Campus}\\[1.4cm]
+
+    \rule{\linewidth}{0.6mm}\\[0.5cm]
+    {\LARGE \textbf{Unpaired Knowledge Distillation and ROI Localization for Non-Invasive Ovarian Endometrioma Diagnosis}}\\[0.35cm]
+    \rule{\linewidth}{0.6mm}\\[0.8cm]
+
+    {\large \textbf{Final Year Project I (FYP-I) Comprehensive Research Report}}\\[0.3cm]
+    {\normalsize Session: Fall 2026 -- Spring 2027}\\[1.4cm]
+
+    \textbf{Submitted By:}\\[0.4cm]
+    \begin{tabular}{lll}
+        \toprule
+        \textbf{Role} & \textbf{Student Name} & \textbf{Roll Number} \\
+        \midrule
+        Group Leader & Emaan Arshad & \texttt{i232560} \\
+        Member 1 & Tanisha Kataria & \texttt{k230067} \\
+        Member 2 & Uzair Mustafa & \texttt{i230827} \\
+        \bottomrule
+    \end{tabular}\\[1.6cm]
+
+    \textbf{Project Artifacts \& Experiment Tracking:}\\
+    \small
+    Code Repository: \url{https://github.com/emaan-arshad/ovarian_endometrioma}\\
+    Weights \& Biases Project: \texttt{FYP\_Endometrioma\_Detection}\\[1.5cm]
+
+    \vfill
+    {\normalsize December 2026}
+\end{titlepage}
+
+% ==============================================================================
+% ABSTRACT & FRONT MATTER
+% ==============================================================================
+\pagenumbering{roman}
+\begin{abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+Endometriosis affects approximately 190 million women of reproductive age globally and remains persistently underdiagnosed, with clinical diagnosis frequently delayed by 7 to 10 years due to reliance on invasive diagnostic laparoscopy and histopathological confirmation. Ovarian endometriomas (``chocolate cysts'') constitute one of the most clinically consequential phenotypes of the disease. Although transvaginal ultrasound (TVUS) and pelvic magnetic resonance imaging (MRI) provide non-invasive diagnostic pathways, patients in routine clinical workflows rarely undergo both imaging modalities concurrently, creating an unpaired cross-modal learning bottleneck. Furthermore, standard 3D convolutional neural networks (CNNs) trained on full pelvic MRI volumes suffer severe performance degradation because non-diagnostic extrapelvic tissues---such as pelvic bone, gluteal musculature, and subcutaneous fat---dominate the volumetric receptive field on small clinical cohorts.
+
+This research presents a four-tier, dual-branch deep learning framework designed to overcome both volumetric background saturation and unpaired cross-modal data scarcity for automated binary classification of ovarian endometrioma from 3D T2-weighted pelvic MRI. During \textbf{FYP-I}, the complete data curation, leak-free preprocessing, anatomical region-of-interest (ROI) localization, and single-modality benchmarking pipeline (\textbf{Tiers 1 and 2}) were implemented, logged, and validated under strict \textbf{patient-level 5-fold stratified cross-validation} on the public \textbf{UT-EndoMRI} dataset ($N = 132$ total subjects; $115$ standardized T2-weighted volumes with $2/3$ multi-rater radiologist consensus ground truth). Using fold-specific 3D U-Net uterine segmentation paired with asymmetric anatomical padding ($+20\text{ mm}$ Left/Right, $+40\text{ mm}$ Posterior toward the Pouch of Douglas, $+1\text{ mm}$ Anterior, $+50\text{ mm}$ Superior, and $+15\text{ mm}$ Inferior), \textbf{Tier 2} isolates the posterior pelvic cavity into standardized $[1, 128, 128, 64]$ volumes while removing roughly 70--80\% of extrapelvic background voxels. Across 5-fold unseen validation, \textbf{Tier 2 (\texttt{best.pth})} achieves a mean \textbf{ROC-AUC of $0.7512 \pm 0.1181$} and \textbf{PR-AUC of $0.6555 \pm 0.1623$}, representing a \textbf{$+0.2319$ ($+44.66\%$) lift in ROC-AUC} and a \textbf{$+0.1707$ ($+35.21\%$) lift in PR-AUC} over the uncropped full-volume \textbf{Tier 1} baseline ($0.5193 \pm 0.1746$ ROC-AUC). Spatial interpretability via 3D Grad-CAM confirms that anatomical ROI cropping shifts network attention away from extrapelvic bone and musculature onto the posterior pelvic cavity, establishing a verified foundation for \textbf{Tier 3} (unpaired MMOTU TVUS prototype memory banks with InfoNCE contrastive alignment) and \textbf{Tier 4} (Worst-Student-Oriented Dynamic Mutual Knowledge Distillation) in \textbf{FYP-II}.
+\end{abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+% ==============================================================================
+% CHAPTER 1: INTRODUCTION
+% ==============================================================================
+\chapter{Introduction}
+
+\section{Clinical Background and Motivation}
+Endometriosis is a chronic, estrogen-dependent gynecological disorder characterized by the presence of endometrial-like glands and stroma outside the uterine cavity, affecting roughly 10\% (190 million) of women and girls of reproductive age worldwide \cite{who2023}. Among its anatomical manifestations, \textbf{ovarian endometrioma}---cysts lined by ectopic endometrial tissue containing thick, degraded hemorrhagic fluid (``chocolate cysts'')---is associated with chronic pelvic pain, dysmenorrhea, dyspareunia, and diminished ovarian reserve. Despite its high prevalence, definitive diagnosis still relies heavily on diagnostic laparoscopy with histological verification, contributing to an average diagnostic delay of 7 to 10 years and substantial healthcare and fertility burdens \cite{who2023,alsaad2026}.
+
+Non-invasive medical imaging offers a safer, scalable triage pathway, yet the two primary clinical modalities exhibit complementary strengths and practical constraints:
+\begin{itemize}
+    \item \textbf{Transvaginal Ultrasound (TVUS):} Serves as the first-line screening modality due to accessibility and high sensitivity to internal cyst echotexture, characteristically displaying diffuse, homogeneous low-level internal echoes (``ground-glass'' echogenicity). However, TVUS suffers from operator dependency, a restricted field of view, and acoustic attenuation behind deep pelvic structures.
+    \item \textbf{Pelvic Magnetic Resonance Imaging (MRI):} Provides superior soft-tissue contrast, multi-planar anatomical mapping across the entire pelvis, and characteristic T1-weighted hyperintensity paired with T2-weighted ``shading'' caused by cyclic hemorrhage and high protein/iron concentration. Nevertheless, small or atypical endometriomas on static T2-weighted MRI can visually overlap with functional hemorrhagic cysts, dermoid cysts, or adjacent bowel loops.
+\end{itemize}
+
+\section{The Unpaired Cross-Modal and Volumetric Noise Challenges}
+In real-world hospital workflows, patients are seldom imaged with both TVUS and pelvic MRI during the same diagnostic episode, resulting in \textbf{unpaired multi-modal datasets} where 2D TVUS scans and 3D MRI volumes belong to disjoint patient cohorts. Simultaneously, training 3D deep neural networks directly on full pelvic MRI volumes introduces severe signal-to-noise degradation: the uterus, ovaries, and Pouch of Douglas occupy a small fraction of the pelvic field of view, while surrounding skeletal structures, gluteal muscles, bladder fluid, and subcutaneous adipose tissue dominate convolutional feature maps.
+
+\section{Problem Statement}
+To bridge clinical imaging constraints with modern deep learning, this research addresses three tightly coupled gaps:
+\begin{enumerate}
+    \item \textbf{Knowledge Gap:} Existing unpaired cross-modal distillation and Worst-Student-Oriented Dynamic Mutual Knowledge Distillation (DMKD) architectures focus on midline Pouch of Douglas (POD) obliteration using private institutional cohorts \cite{zhang2025,zhang2026}. Their applicability to lateral, small-target \textbf{ovarian endometrioma} detection on public, multi-center benchmarks remains unestablished.
+    \item \textbf{Methodological Gap:} Full-volume 3D CNN classifiers suffer severe performance collapse due to extrapelvic tissue saturation \cite{zhang2025}. Automated, leak-free anatomical localization anchored on the uterus is required to suppress background noise while preserving the posterior pelvic cavity and adnexal geometry prior to cross-modal prototype alignment.
+    \item \textbf{Validation Gap:} Scoping reviews of artificial intelligence in endometriosis reveal that approximately 97\% of published studies rely solely on internal validation and only 38\% enforce explicit patient-level separation, risking optimistic bias from slice-level or scanner-level data leakage \cite{alsaad2026}. Rigorous \textbf{patient-level 5-fold stratified cross-validation} and multi-rater consensus ground truth are essential for clinically credible benchmarking.
+\end{enumerate}
+
+\section{Research Aims and Objectives}
+The overarching goal of this project is to design, implement, and validate a four-tier unpaired cross-modal framework for non-invasive ovarian endometrioma classification from 3D pelvic MRI:
+\begin{itemize}
+    \item \textbf{Objective 1 (Data Curation \& Consensus Ground Truth --- Completed in FYP-I):} Standardize multi-center 3D pelvic MRI scans (\texttt{UT-EndoMRI}) and 2D TVUS chocolate-cyst images (\texttt{MMOTU}), deriving noise-resistant binary labels via $2/3$ majority-vote consensus across three independent radiologist annotations under strict patient-level 5-fold stratification.
+    \item \textbf{Objective 2 (Leak-Free Uterus-Centered ROI Localization --- Completed in FYP-I):} Train fold-specific 3D U-Net uterine segmentors and implement an asymmetric anatomical cropping transform (\texttt{DynamicAsymmetricUterusCropd}) to isolate the posterior pelvic and adnexal compartments without validation leakage.
+    \item \textbf{Objective 3 (Single-Modality Volumetric Benchmarking \& Interpretability --- Completed in FYP-I):} Quantify the diagnostic impact of anatomical ROI localization by benchmarking uncropped full-volume 3D ResNet-50 (\textbf{Tier 1}) against ROI-localized 3D ResNet-50 (\textbf{Tier 2}), supported by 5-fold ROC/PR curves, confusion matrices, and 3D Grad-CAM spatial attention maps.
+    \item \textbf{Objective 4 (Unpaired TVUS Prototype Alignment \& DMKD --- Planned for FYP-II):} Integrate an Exponential Moving Average (EMA) TVUS prototype memory bank with InfoNCE contrastive regularization (\textbf{Tier 3}) and Worst-Student-Oriented DMKD with Random Feature Drop-and-Replace (\textbf{Tier 4}) to enable single-modality MRI inference enriched by cross-modal ultrasound priors.
+\end{itemize}
+
+\section{Scope and FYP-I vs. FYP-II Division}
+\begin{itemize}
+    \item \textbf{FYP-I Scope (Completed \& Documented in This Report):} End-to-end dataset curation (\texttt{UT-EndoMRI} and \texttt{MMOTU}), isotropic \texttt{RAS} preprocessing, fold-specific 3D U-Net uterine segmentation, asymmetric ROI extraction and caching ($575$ verified \texttt{.pt} tensors), feature-exposing 3D ResNet-50 encoder architecture, complete 5-fold evaluation of \textbf{Tier 1} and \textbf{Tier 2}, 3D Grad-CAM interpretability, and error analysis.
+    \item \textbf{FYP-II Scope:} Lateral margin refinement informed by Fold 2 error analysis, \textbf{Tier 3} TVUS 2D encoder + EMA prototype memory bank + InfoNCE training, \textbf{Tier 4} Worst-Student-Oriented DMKD with Random Feature Drop-and-Replace ($p = 0.5$), t-SNE/UMAP latent space alignment visualization, and paired statistical significance testing across all four tiers.
+\end{itemize}
+
+% ==============================================================================
+% CHAPTER 2: LITERATURE REVIEW
+% ==============================================================================
+\chapter{Literature Review}
+
+Rather than reviewing isolated studies chronologically, this chapter synthesizes existing literature across four methodological themes that directly motivate our four-tier system architecture.
+
+\section{Clinical Imaging and Diagnostic Bottlenecks in Endometriosis}
+Clinical guidelines position TVUS as the primary triage tool and pelvic MRI as the problem-solving modality for deep infiltrating endometriosis and complex adnexal masses \cite{who2023}. On TVUS, ovarian endometriomas exhibit characteristic diffuse low-level internal echoes (``ground-glass'' appearance) caused by chronic hemorrhagic debris \cite{zhao2022}. On MRI, T1-weighted fat-suppressed hyperintensity paired with T2-weighted shading provides high diagnostic specificity; however, diagnostic accuracy declines when cysts are small, multilocular, or obscured by pelvic adhesions \cite{who2023}. Consequently, manual interpretation suffers from substantial inter-observer variability, motivating computer-aided diagnostic systems capable of aggregating multi-rater radiological expertise.
+
+\section{Single-Modality Endometriosis AI and Validation Pitfalls}
+Recent machine learning and deep learning models have explored radiomics and multi-sequence MRI classification for endometriosis phenotyping \cite{zhang2026rad,xie2026,enamorado2025}. However, in a comprehensive scoping review of 32 AI studies for endometriosis imaging, AlSaad et al.~\cite{alsaad2026} identified critical methodological weaknesses: 97\% of studies lacked external validation, sample sizes were frequently small, and only 38\% explicitly enforced patient-level data splitting. When 2D slices from the same patient appear in both training and validation partitions, models memorize patient-specific pelvic anatomy rather than lesion pathology. Similarly, hand-crafted radiomics pipelines \cite{zhang2026rad,xie2026} depend on manual lesion delineation at test time, limiting automated clinical deployment. Our framework addresses both limitations by requiring zero manual lesion segmentation at inference time and enforcing strict patient-stratified 5-fold cross-validation across all preprocessing, segmentation, and classification stages.
+
+\section{Anatomical ROI Localization in 3D Pelvic MRI}
+A foundational insight for volumetric pelvic MRI classification was established by Zhang et al.~\cite{zhang2025}, who demonstrated that training 3D CNNs directly on uncropped pelvic MRI volumes yields near-random discrimination ($\text{ROC-AUC} = 0.4755$) due to background saturation from bone, skeletal muscle, and subcutaneous fat. By introducing an automated uterus-centered cropping pipeline with asymmetric anatomical margins favoring the posterior pelvic compartment, Zhang et al.\ boosted classification performance to $\text{ROC-AUC} = 0.8023$ for Pouch of Douglas obliteration \cite{zhang2025}. However, while POD obliteration is strictly midline behind the cervix and lower uterine body, \textbf{ovarian endometriomas} arise laterally within the left or right adnexa and frequently prolapse into the posterior cul-de-sac (``kissing ovaries''). Adapting uterus-centered asymmetric cropping to ovarian targets therefore requires balancing posterior expansion ($+40\text{ mm}$) with sufficient lateral ($X$) and superior ($Z$) coverage to capture adnexal anatomy without reintroducing pelvic sidewall noise.
+
+\section{Unpaired Cross-Modal Learning, Prototype Priors, and Dynamic Distillation}
+Conventional multi-modal fusion assumes paired scans acquired from the same patient, which is rarely satisfied across TVUS and MRI cohorts. To exploit unpaired ultrasound data, Zhao et al.~\cite{zhao2022} introduced the \textbf{MMOTU} dataset containing pixel-annotated 2D ovarian tumor ultrasound images, enabling cross-domain semantic transfer. Building on prototype-based representation learning, Kang et al.~\cite{kang2026} demonstrated that population-level foreground and background prototypes extracted from 2D TVUS masks via masked global average pooling---and maintained via an Exponential Moving Average (EMA) memory bank---can regularize 3D MRI representations through InfoNCE contrastive alignment without requiring paired patients.
+
+Complementing contrastive prototype alignment, Zhang et al.~\cite{zhang2026} proposed \textbf{EndoFusion}, introducing \textbf{Worst-Student-Oriented Dynamic Mutual Knowledge Distillation (DMKD)} alongside \textbf{Random Feature Drop-and-Replace ($p = 0.5$)}. Unlike static teacher-student distillation where a fixed teacher may transfer modality-specific artifacts, Worst-Student-Oriented DMKD dynamically elects the stronger branch per mini-batch to guide the weaker student, while stochastic feature drop-and-replace simulates missing modality channels during training so the 3D MRI branch performs robustly as a standalone single-modality classifier at inference.
+
+\section{Comparative Synthesis of Key Literature}
+Table~\ref{tab:lit_review} summarizes the methodological positioning of our proposed framework relative to key prior studies.
+
+\begin{table}[H]
+    \centering
+    \caption{Comparative synthesis of recent endometriosis and cross-modal medical imaging literature.}
+    \label{tab:lit_review}
+    \scriptsize
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{1.8cm} c c >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Study \& Year} & \textbf{Clinical Target} & \textbf{Modalities} & \textbf{Unpaired?} & \textbf{ROI Crop?} & \textbf{Key Gap Addressed by Our Work} \\
+        \midrule
+        AlSaad et al.\ (2026) \cite{alsaad2026} & Scoping Review (32 Studies) & TVUS / MRI & N/A & Minority & Identifies lack of patient-level splits (only 38\% explicit) and external validation. \\
+        \addlinespace
+        Zhao et al.\ (2022) \cite{zhao2022} & Ovarian Tumor Segmentation & 2D TVUS (\texttt{MMOTU}) & Cross-domain & N/A & 2D ultrasound segmentation only; does not model 3D pelvic MRI volumes. \\
+        \addlinespace
+        Zhang et al.\ (2025) \cite{zhang2025} & POD Obliteration & 3D MRI + TVUS & Yes & Midline Uterus & Targets midline POD obliteration on private data; not evaluated on lateral ovarian cysts. \\
+        \addlinespace
+        Kang et al.\ (2026) \cite{kang2026} & MRI Ovary Segmentation & 3D MRI + TVUS & Yes (EMA) & Pelvic crop & Focuses on voxel segmentation rather than diagnostic classification + DMKD. \\
+        \addlinespace
+        Zhang et al.\ (2026) \cite{zhang2026} & POD Obliteration (\textit{EndoFusion}) & 3D MRI + TVUS & Yes (DMKD) & Yes & Evaluated on private POD cohort; lacks public multi-rater ovarian benchmark. \\
+        \addlinespace
+        \textbf{Proposed Framework} & \textbf{Ovarian Endometrioma} & \textbf{3D MRI + 2D TVUS} & \textbf{Yes (EMA + DMKD)} & \textbf{Fold 3D U-Net} & \textbf{Combines leak-free uterus ROI cropping, $2/3$ multi-rater consensus, and unpaired TVUS-to-MRI distillation on public data.} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+% ==============================================================================
+% CHAPTER 3: PROPOSED METHODOLOGY
+% ==============================================================================
+\chapter{Proposed Methodology}
+
+Figure~\ref{fig:arch} illustrates the complete four-tier, dual-branch system architecture developed across FYP-I and FYP-II.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{outputs/figures/fig0_architecture_diagram.png}
+    \caption{Four-tier unpaired cross-modal distillation and uterus-centered ROI localization framework across Stream A (3D pelvic MRI, completed in FYP-I) and Stream B (unpaired 2D TVUS EMA prototype alignment and Worst-Student DMKD, scheduled for FYP-II).}
+    \label{fig:arch}
+\end{figure}
+
+\section{Datasets and Multi-Rater Consensus Ground Truth}
+Two publicly available medical imaging datasets are curated and standardized without cross-patient leakage:
+\begin{enumerate}
+    \item \textbf{Primary Volumetric MRI Cohort --- UT-EndoMRI \cite{liang2025}:} Comprises multi-center pelvic MRI examinations across two institutional subsets (\texttt{D1\_MHS} and \texttt{D2\_TCPW}, $132$ total subjects; $115$ standardized T2-weighted pelvic MRI subjects retained in \texttt{master\_metadata.csv}). Each subject includes three independent radiologist segmentation masks for ovarian endometrioma (\texttt{em\_r1}, \texttt{em\_r2}, \texttt{em\_r3}) alongside uterine anatomical masks (\texttt{ut}). To mitigate single-reader annotation noise, voxel-level ground truth is derived via \textbf{$2/3$ majority-vote consensus}:
+    \begin{equation}
+        M_{\text{consensus}}(x, y, z) = \mathbb{I}\left( \sum_{r=1}^{3} M_r(x, y, z) \ge 2 \right)
+    \end{equation}
+    A patient-level binary diagnostic label $Y \in \{0, 1\}$ is assigned as $Y = 1$ if $\sum_{x,y,z} M_{\text{consensus}}(x, y, z) > 0$, and $Y = 0$ otherwise. Subjects are partitioned into \textbf{5 patient-stratified folds} (\texttt{Fold 0} to \texttt{Fold 4}), preserving identical positive/negative class proportions per fold while guaranteeing that all scans and masks of a given patient reside strictly within a single fold (Figure~\ref{fig:consensus}).
+
+    \item \textbf{Unpaired Ultrasound Prior Cohort --- MMOTU \cite{zhao2022}:} Comprises 2D transvaginal ultrasound frames with pixel-level binary lesion masks. Specifically, $336$ chocolate-cyst (ovarian endometrioma) TVUS images and masks are indexed in \texttt{build\_mmotu\_metadata.py} to serve as the unpaired anatomical prior bank for Tiers 3 and 4.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{outputs/figures/fig1_mri_consensus_and_cohort.png}
+    \caption{(a) Standardized \texttt{RAS} $1.0\text{ mm}^3$ T2-weighted pelvic MRI slice overlaid with individual radiologist contours (\texttt{em\_r1} in red, \texttt{em\_r2} in blue, \texttt{em\_r3} in green); (b) Resulting $2/3$ majority-vote consensus endometrioma ground truth ($Y = 1$); (c) Patient-stratified 5-fold class distribution across $N = 115$ standardized subjects ensuring zero patient-level leakage.}
+    \label{fig:consensus}
+\end{figure}
+
+\section{Standardized Isotropic Volumetric Preprocessing}
+Because multi-center MRI acquisitions vary in voxel spacing, matrix dimensions, and anatomical orientation, every 3D T2-weighted scan and mask undergoes deterministic spatial and intensity harmonization prior to segmentation or classification:
+\begin{enumerate}
+    \item \textbf{Canonical Orientation (\texttt{Orientationd}):} All volumes are reoriented to standard neurological \textbf{RAS} (Right, Anterior, Superior) coordinates so anatomical axes $(X, Y, Z)$ align consistently across subjects.
+    \item \textbf{Isotropic Resampling (\texttt{Spacingd}):} Volumes are resampled to $1.0 \times 1.0 \times 1.0\text{ mm}^3$ isotropic voxel spacing using bilinear interpolation for MRI intensities and nearest-neighbor interpolation for binary masks, ensuring physical millimeter margins translate directly to voxel offsets.
+    \item \textbf{Percentile Intensity Clipping (\texttt{ScaleIntensityRangePercentilesd}):} Voxel intensities are clipped at the $0.5\textsuperscript{th}$ and $99.5\textsuperscript{th}$ percentiles to suppress coil-artifact outliers and linearly rescaled to $[0.0, 1.0]$.
+\end{enumerate}
+
+\section{Leak-Free Uterus-Centered Asymmetric ROI Localization}
+To prevent validation leakage from an oracle segmentor trained on all patients, \textbf{five independent 3D U-Net uterine segmentation models} (\texttt{uterus\_segmentor\_fold\_0.pth} through \texttt{uterus\_segmentor\_fold\_4.pth}) are trained from scratch---each using strictly the $80\%$ training partition of its respective fold (\texttt{channels=(16, 32, 64, 128, 256)}, \texttt{strides=(2, 2, 2, 2)}, instance normalization, optimized with hybrid \texttt{DiceCELoss}).
+
+During \textbf{Tier 2} training and validation (\texttt{DynamicAsymmetricUterusCropd} in \texttt{data\_loaders/roi\_transforms.py}):
+\begin{enumerate}
+    \item The standardized \texttt{RAS} volume $\mathbf{V} \in \mathbb{R}^{1 \times X \times Y \times Z}$ is padded via \texttt{DivisiblePad(k=16)} to satisfy the 4-stage downsampling stride of the 3D U-Net, passed through the fold-specific segmentor $\mathcal{S}_k$, thresholded at $\sigma(\mathcal{S}_k(\mathbf{V}_{\text{pad}})) > 0.5$, and trimmed back to $(X, Y, Z)$.
+    \item From the non-zero predicted uterine mask coordinates, the tight bounding box $[x_{\min}, x_{\max}] \times [y_{\min}, y_{\max}] \times [z_{\min}, z_{\max}]$ is extracted (falling back gracefully to the full volume if no uterine mask is detected).
+    \item \textbf{Asymmetric Anatomical Margin Expansion:} Because ovarian endometriomas reside lateral and posterior to the uterus (within the adnexa and Pouch of Douglas) while tissues anterior to the uterus consist primarily of the urinary bladder and anterior abdominal wall, the uterine bounding box is expanded asymmetrically in $1.0\text{ mm}$ isotropic \texttt{RAS} space and clamped to volume boundaries:
+    \begin{align}
+        x_{\min}' &= \max(0, x_{\min} - 20), \quad x_{\max}' = \min(X, x_{\max} + 21) \\
+        y_{\min}' &= \max(0, y_{\min} - 40), \quad y_{\max}' = \min(Y, y_{\max} + 2) \\
+        z_{\min}' &= \max(0, z_{\min} - 15), \quad z_{\max}' = \min(Z, z_{\max} + 51)
+    \end{align}
+    This provides $+20\text{ mm}$ Left/Right, $+40\text{ mm}$ Posterior (Pouch of Douglas), $+1\text{ mm}$ Anterior, $+15\text{ mm}$ Inferior, and $+50\text{ mm}$ Superior anatomical coverage.
+    \item The cropped sub-volume is resized via trilinear interpolation to a standardized input tensor $\mathbf{X}_{\text{ROI}} \in \mathbb{R}^{1 \times 128 \times 128 \times 64}$ and pre-cached per fold (\texttt{preprocessing/cache\_roi\_tensors.py}, yielding $575$ verified \texttt{.pt} tensors across all 5 folds), as shown in Figure~\ref{fig:roi}.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{outputs/figures/fig2_segmentation_and_roi_effect.png}
+    \caption{(a) Full \texttt{RAS} $1.0\text{ mm}^3$ pelvic MRI volume (\texttt{Tier 1} input) containing extrapelvic skeletal and muscular structures with ground-truth endometrioma contour in red; (b) Fold-specific 3D U-Net predicted uterine mask (cyan) and asymmetric anatomical bounding box (yellow), stripping $\sim$70--80\% of non-diagnostic background voxels; (c) Standardized $[128 \times 128 \times 64]$ localized pelvic ROI (\texttt{Tier 2} input) confirming full preservation of the target endometrioma lesion.}
+    \label{fig:roi}
+\end{figure}
+
+\section{Four-Tier Incremental Ablation Architecture}
+To isolate the contribution of each architectural component quantitatively, the system is structured as four progressive tiers:
+\begin{itemize}
+    \item \textbf{Tier 1 --- Uncropped Full-Volume 3D ResNet-50 Baseline (\texttt{training/train\_tier1.py}):} Full \texttt{RAS} $1.0\text{ mm}^3$ MRI volumes resized directly to $[1, 128, 128, 64]$ without uterine cropping are fed into a \textbf{MedicalNet pre-trained 3D ResNet-50} (\texttt{spatial\_dims=3}, \texttt{n\_input\_channels=1}, \texttt{shortcut\_type='B'}, initialized from \texttt{resnet\_50\_23dataset.pth} \cite{chen2019}). Trained with binary cross-entropy with logits ($\mathcal{L}_{\text{BCE}}$).
+    \item \textbf{Tier 2 --- Uterus-Centered ROI-Localized 3D ResNet-50 (\texttt{training/train\_tier2.py}):} Identical MedicalNet 3D ResNet-50 backbone, hyperparameters, and 5-fold patient splits as Tier 1, but trained and evaluated strictly on the leak-free uterus-centered asymmetric ROI volumes ($\mathbf{X}_{\text{ROI}}$).
+    \item \textbf{Tier 3 --- Cross-Modal TVUS Prototype Memory Bank \& InfoNCE Regularization (FYP-II):} Wraps the 3D ResNet-50 inside \texttt{MRI3DEncoderWithFeatures} (\texttt{models/encoder\_wrapper.py}), exposing classification logits ($\mathbf{z} \in \mathbb{R}^{B \times 1}$), global-pooled backbone features ($\mathbf{f} \in \mathbb{R}^{B \times 2048}$), and an $L_2$-normalized projection vector ($\mathbf{v}_{\text{MRI}} \in \mathbb{R}^{B \times 128}$). A parallel 2D ResNet-50 TVUS encoder processes MMOTU chocolate-cyst frames and ground-truth masks via masked average pooling (Figure~\ref{fig:mmotu}) to maintain Exponential Moving Average ($\alpha = 0.95$) foreground ($\mathbf{p}_{\text{fg}}$) and background ($\mathbf{p}_{\text{bg}}$) prototypes \cite{kang2026}:
+    \begin{equation}
+        \mathbf{p}_{\text{fg}}^{(t)} = \alpha \mathbf{p}_{\text{fg}}^{(t-1)} + (1 - \alpha)\bar{\mathbf{v}}_{\text{TVUS, fg}}^{(t)}
+    \end{equation}
+    Positive MRI embeddings are pulled toward $\mathbf{p}_{\text{fg}}$ and repelled from $\mathbf{p}_{\text{bg}}$ via temperature-scaled InfoNCE contrastive loss:
+    \begin{equation}
+        \mathcal{L}_{\text{InfoNCE}} = -\log \frac{\exp(\text{sim}(\mathbf{v}_{\text{MRI}}^+, \mathbf{p}_{\text{fg}}) / \tau)}{\exp(\text{sim}(\mathbf{v}_{\text{MRI}}^+, \mathbf{p}_{\text{fg}}) / \tau) + \exp(\text{sim}(\mathbf{v}_{\text{MRI}}^+, \mathbf{p}_{\text{bg}}) / \tau)}
+    \end{equation}
+    \item \textbf{Tier 4 --- Worst-Student-Oriented Dynamic Mutual Knowledge Distillation (FYP-II):} Couples the 3D MRI branch and 2D TVUS prior branch under Worst-Student-Oriented DMKD \cite{zhang2026}, where the lower-loss branch per batch acts as the dynamic teacher via KL-divergence distillation, combined with \textbf{Random Feature Drop-and-Replace ($p = 0.5$)} so the 3D MRI encoder achieves standalone single-modality deployment at test time.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{outputs/figures/fig3_mmotu_tvus_and_crossmodal_priors.png}
+    \caption{(a) Sample MMOTU 2D transvaginal ultrasound frame exhibiting characteristic homogeneous ``ground-glass'' internal echogenicity; (b) Pixel-level TVUS ground-truth lesion mask used for masked global average pooling into the foreground prototype; (c) Inverted background ultrasound region feeding the negative EMA prototype bank ($\alpha = 0.95$); (d) Unpaired 3D pelvic MRI ROI target aligned via InfoNCE contrastive regularization in Tier 3.}
+    \label{fig:mmotu}
+\end{figure}
+
+% ==============================================================================
+% CHAPTER 4: EXPERIMENTAL SETUP AND IMPLEMENTATION DETAILS
+% ==============================================================================
+\chapter{Experimental Setup and Implementation Details}
+
+\section{Software Stack and Reproducibility Infrastructure}
+All experiments were implemented in Python within an isolated virtual environment (\texttt{fyp\_env}) on a CUDA-enabled workstation and logged end-to-end using \textbf{Weights \& Biases} (\texttt{FYP\_Endometrioma\_Detection}):
+\begin{itemize}
+    \item \textbf{Deep Learning \& Medical Imaging:} PyTorch (CUDA), MONAI (3D ResNet-50, 3D U-Net, \texttt{MapTransform}, \texttt{Orientationd}, \texttt{Spacingd}, \texttt{ScaleIntensityRangePercentilesd}, \texttt{DivisiblePad}) \cite{cardoso2022}, NiBabel, and SimpleITK.
+    \item \textbf{Evaluation \& Visualization:} scikit-learn (\texttt{roc\_auc\_score}, \texttt{average\_precision\_score}, \texttt{roc\_curve}, \texttt{precision\_recall\_curve}, \texttt{confusion\_matrix}), NumPy, Pandas, and Matplotlib ($300\text{ DPI}$ automated publication plotting).
+    \item \textbf{Leak-Free Caching \& Checkpointing:} All $575$ fold-specific ROI tensors ($115\text{ subjects} \times 5\text{ folds}$) are pre-computed and verified in \texttt{data/cached\_rois/} (\texttt{cached\_roi\_manifest.csv}), and training supports deterministic fault-tolerant resumption (\texttt{tier2\_fold\_\{k\}\_epoch\_\{e\}.pth}) alongside best validation checkpoint preservation (\texttt{tier2\_fold\_\{k\}\_best.pth}).
+\end{itemize}
+
+\section{Training Hyperparameters}
+To ensure a strictly controlled ablation between \textbf{Tier 1} and \textbf{Tier 2}, identical optimization hyperparameters were maintained across all folds, as detailed in Table~\ref{tab:hyperparams}.
+
+\begin{table}[H]
+    \centering
+    \caption{Controlled training hyperparameters across Tier 1 and Tier 2 experiments.}
+    \label{tab:hyperparams}
+    \small
+    \begin{tabular}{ll}
+        \toprule
+        \textbf{Parameter} & \textbf{Configuration} \\
+        \midrule
+        Backbone Architecture & 3D ResNet-50 (\texttt{spatial\_dims=3}, \texttt{shortcut\_type='B'}, MedicalNet) \\
+        Input Tensor Shape & $[1, 128, 128, 64]$ (\texttt{float32}, \texttt{RAS} $1.0\text{ mm}^3$ spacing, $[0, 1]$ scaled) \\
+        Validation Protocol & 5-Fold Patient-Stratified CV ($N = 115$ total; $\sim$23 val subjects/fold) \\
+        Loss Function & Binary Cross-Entropy with Logits (\texttt{nn.BCEWithLogitsLoss}) \\
+        Optimizer \& Learning Rate & \texttt{Adam} ($\text{lr} = 1 \times 10^{-4}$, $\text{weight\_decay} = 1 \times 10^{-5}$) \\
+        Batch Size \& Epochs & Train batch size $= 2$, Validation batch size $= 1$, $30$ Epochs per fold \\
+        Model Selection Criterion & Best validation ROC-AUC checkpoint (\texttt{tier2\_fold\_\{k\}\_best.pth}) \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Evaluation Metrics}
+Model performance is evaluated across all five unseen validation folds ($\text{mean} \pm \text{std}$) and on pooled out-of-fold predictions ($N = 115$) using four complementary metrics:
+\begin{enumerate}
+    \item \textbf{ROC-AUC:} Area under the Receiver Operating Characteristic curve, measuring threshold-independent discrimination between endometrioma-positive and negative pelvic scans.
+    \item \textbf{PR-AUC (Average Precision):} Area under the Precision-Recall curve, capturing positive-class retrieval reliability under class imbalance.
+    \item \textbf{Sensitivity (Recall) \& Specificity:} Computed both at the standard probabilistic decision boundary ($\tau = 0.50$) and at the optimal operating point maximizing \textbf{Youden's $J$ statistic}:
+    \begin{equation}
+        J = \max_{\tau} \left( \text{Sensitivity}(\tau) + \text{Specificity}(\tau) - 1 \right)
+    \end{equation}
+\end{enumerate}
+
+% ==============================================================================
+% CHAPTER 5: RESULTS AND DISCUSSION
+% ==============================================================================
+\chapter{Results and Discussion}
+
+\section{Quantitative Comparison: Tier 1 vs. Tier 2 (5-Fold Cross-Validation)}
+Table~\ref{tab:results} summarizes the 5-fold cross-validation results comparing the uncropped full-volume baseline (\textbf{Tier 1}) against the uterus-centered ROI-localized pipeline (\textbf{Tier 2}, evaluated via early-stopped \texttt{best.pth} checkpoints saved in \texttt{outputs/results/tier2\_best\_5fold\_metrics.csv}).
+
+\begin{table}[H]
+    \centering
+    \caption{5-Fold cross-validation performance comparison between Tier 1 (uncropped full volume) and Tier 2 (uterus-centered ROI localization).}
+    \label{tab:results}
+    \scriptsize
+    \begin{tabularx}{\textwidth}{l c c c c c}
+        \toprule
+        \textbf{Metric} & \textbf{Tier 1: Uncropped} & \textbf{Tier 2: ROI (@ $\tau=0.50$)} & \textbf{Lift (@ $\tau=0.50$)} & \textbf{Tier 2: ROI (@ Youden's $J$)} & \textbf{Proposal Target} \\
+        \midrule
+        \textbf{ROC-AUC} & $0.5193 \pm 0.1746$ & $\mathbf{0.7512 \pm 0.1181}$ & $\mathbf{+0.2319\ (+44.66\%)}$ & $\mathbf{0.7512 \pm 0.1181}$ & $0.65 - 0.78$ \\
+        \textbf{PR-AUC} & $0.4848 \pm 0.1356$ & $\mathbf{0.6555 \pm 0.1623}$ & $\mathbf{+0.1707\ (+35.21\%)}$ & $\mathbf{0.6555 \pm 0.1623}$ & $0.65 - 0.80$ \\
+        \textbf{Sensitivity} & $0.3444 \pm 0.3103$ & $\mathbf{0.5978 \pm 0.3047}$ & $\mathbf{+0.2534\ (+73.58\%)}$ & $\mathbf{0.8689 \pm 0.1830}$ & $0.60 - 0.78$ \\
+        \textbf{Specificity} & $0.6538 \pm 0.2423$ & $\mathbf{0.6692 \pm 0.1904}$ & $\mathbf{+0.0154\ (+2.36\%)}$ & $\mathbf{0.7264 \pm 0.2726}$ & $0.65 - 0.80+$ \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\textbf{Pooled Out-of-Fold Generalization ($N = 115$ Unseen Validation Volumes):} Aggregating raw predicted probabilities across all five held-out validation splits without fold-specific threshold tuning yields a pooled out-of-fold \textbf{ROC-AUC of $0.7072$}, \textbf{PR-AUC of $0.5248$}, \textbf{Sensitivity of $0.5870$ ($\tau=0.50$)}, and \textbf{Specificity of $0.6667$ ($\tau=0.50$)}, as illustrated in Figures~\ref{fig:ablation} and~\ref{fig:rocpr}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{outputs/figures/fig4_quantitative_ablation_and_cm.png}
+    \caption{(a) Grouped 5-fold mean $\pm$ SD comparison across ROC-AUC, PR-AUC, Sensitivity, and Specificity comparing Tier 1 against Tier 2 at $\tau=0.50$ and Youden's $J$; (b) Fold-by-fold paired ROC-AUC trajectory demonstrating substantial diagnostic lift in 4 of 5 folds; (c) Pooled out-of-fold confusion matrix across $N = 115$ unseen validation volumes.}
+    \label{fig:ablation}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{outputs/figures/fig5_5fold_roc_and_pr_curves.png}
+    \caption{Individual fold and pooled out-of-fold Receiver Operating Characteristic (left) and Precision-Recall (right) curves for Tier 2 (\texttt{best.pth}).}
+    \label{fig:rocpr}
+\end{figure}
+
+\section{Key Experimental Findings and Training Dynamics}
+\begin{enumerate}
+    \item \textbf{Validation of Anatomical ROI Localization:} In \textbf{Tier 1}, full-volume 3D ResNet-50 achieved a near-chance mean ROC-AUC of $0.5193 \pm 0.1746$ and collapsed sensitivity of $0.3444$, closely replicating Zhang et al.'s \cite{zhang2025} empirical observation ($0.4755$ AUC on uncropped pelvic MRI). Introducing fold-specific 3D U-Net uterine cropping in \textbf{Tier 2} elevated mean ROC-AUC by \textbf{$+23.19$ percentage points} to \textbf{$0.7512 \pm 0.1181$} and reduced cross-fold variance by $32.4\%$ (from $\pm 0.1746$ down to $\pm 0.1181$), landing squarely within our proposed Tier 2 benchmark target ($0.65\text{--}0.78$) using MRI alone.
+    \item \textbf{Impact of Early Stopping on Small Volumetric Cohorts:} Weights \& Biases training telemetry (\texttt{FYP\_Endometrioma\_Detection}) revealed that on $\sim$92 training volumes per fold, 3D ResNet-50 reaches peak validation ROC-AUC between Epochs 8 and 16 before overfitting to training-fold intensity nuances by Epoch 30. For instance, in \textbf{Fold 4}, where Tier 1 collapsed to $\text{ROC-AUC} = 0.2381$, Tier 2 early stopping (\texttt{tier2\_fold\_4\_best.pth}) recovered validation discrimination to \textbf{$\text{ROC-AUC} = 0.5794$}, \textbf{$\text{PR-AUC} = 0.4460$}, and \textbf{$\text{Sensitivity} = 0.7778$} at $\tau=0.50$ ($1.0000$ at Youden's $J$).
+    \item \textbf{Threshold Calibration for Clinical Screening:} At the default $\tau = 0.50$ threshold, Tier 2 achieves balanced Sensitivity ($0.5978$) and Specificity ($0.6692$). When calibrated via Youden's $J$ statistic for high-sensitivity screening triage, mean Sensitivity rises to \textbf{$0.8689 \pm 0.1830$} while maintaining \textbf{$0.7264 \pm 0.2726$} Specificity.
+\end{enumerate}
+
+\section{Spatial Interpretability (3D Grad-CAM) and Fold 2 Error Analysis}
+To verify that quantitative gains reflect genuine anatomical focus rather than spurious background correlations, 3D Gradient-weighted Class Activation Mapping (\textbf{3D Grad-CAM}) was computed on the final residual stage (\texttt{layer4}) of both Tier 1 and Tier 2 models on identical validation patients:
+\begin{itemize}
+    \item \textbf{Localization Success (Tier 1 vs.\ Tier 2):} As illustrated in Figure~\ref{fig:gradcam} (top row), \textbf{Tier 1} distributes high activation weights across extrapelvic hip musculature, pelvic bone boundaries, and anterior subcutaneous tissue. Conversely, \textbf{Tier 2} concentrates attention inside the posterior pelvic cavity adjacent to the uterine corpus and adnexal region, providing visual confirmation that removing extrapelvic tissues enables the 3D convolutional filters to attend to clinically relevant pelvic structures.
+    \item \textbf{Failure-Case Error Analysis (Fold 2 Lateral Adnexal Margin):} While 4 of 5 folds achieved strong diagnostic gains under Tier 2, \textbf{Fold 2} exhibited lower sensitivity. Spatial inspection of Fold 2 validation volumes (Figure~\ref{fig:gradcam}, bottom row) reveals a clear anatomical root cause: our current asymmetric cropping margins ($+20\text{ mm}$ Left/Right, $+40\text{ mm}$ Posterior) were calibrated around midline Pouch of Douglas geometry \cite{zhang2025}. In patients with laterally displaced ovaries or large lateral endometriomas, a $+20\text{ mm}$ Left/Right expansion from the uterine border can partially clip the lateral periphery of the ovary. Expanding the lateral margin to $+35\text{--}40\text{ mm}$ Left/Right---and incorporating unpaired TVUS ``ground-glass'' echogenicity prototypes in \textbf{Tier 3}---directly addresses this failure mode in FYP-II.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{outputs/figures/fig6_gradcam_t1_vs_t2_and_failure.png}
+    \caption{Top row: Side-by-side 3D Grad-CAM (\texttt{layer4}) overlays on the same positive validation subject comparing (a) Tier 1 uncropped extrapelvic distraction against (b) Tier 2 localized posterior pelvic focus. Bottom row: (c--d) Fold 2 error analysis comparing the current $+20\text{ mm}$ Left/Right cropping box (yellow) against a proposed $+40\text{ mm}$ Left/Right adnexal margin (green) around a laterally positioned endometrioma.}
+    \label{fig:gradcam}
+\end{figure}
+
+% ==============================================================================
+% CHAPTER 6: CONCLUSION AND FYP-II ROADMAP
+% ==============================================================================
+\chapter{Conclusion and FYP-II Roadmap}
+
+\section{Summary of FYP-I Contributions}
+During \textbf{FYP-I}, we established a rigorous, reproducible foundation for non-invasive ovarian endometrioma classification from volumetric pelvic MRI:
+\begin{enumerate}
+    \item Constructed a leak-free, multi-rater $2/3$ consensus benchmark (\texttt{UT-EndoMRI}, $N = 115$ standardized T2-weighted volumes across 5 patient-stratified folds) paired with $336$ annotated 2D TVUS chocolate-cyst images (\texttt{MMOTU}).
+    \item Engineered a fold-specific 3D U-Net uterine segmentation and asymmetric anatomical cropping pipeline (\texttt{DynamicAsymmetricUterusCropd}), pre-caching $575$ standardized $[1, 128, 128, 64]$ ROI tensors.
+    \item Demonstrated empirically that uterus-centered ROI localization (\textbf{Tier 2}) boosts 5-fold mean \textbf{ROC-AUC from $0.5193$ to $0.7512$ ($+44.66\%$)} and \textbf{PR-AUC from $0.4848$ to $0.6555$ ($+35.21\%$)} over full-volume classification (\textbf{Tier 1}), corroborated by 3D Grad-CAM spatial attention maps.
+\end{enumerate}
+
+\section{FYP-II Implementation Roadmap}
+Building directly on the verified Tier 2 ROI cache and \texttt{MRI3DEncoderWithFeatures} architecture, \textbf{FYP-II} will execute four targeted milestones:
+\begin{enumerate}
+    \item \textbf{Adnexal Margin Refinement:} Evaluate widening Left/Right uterine padding from $+20\text{ mm}$ to $+40\text{ mm}$ to eliminate lateral ovarian clipping observed in Fold 2.
+    \item \textbf{Tier 3 --- Unpaired TVUS Prototype Memory Bank \& InfoNCE Training:} Train the 2D TVUS encoder on \texttt{MMOTU} chocolate-cyst masks to maintain EMA foreground/background prototypes ($\alpha = 0.95$) and jointly optimize $\mathcal{L}_{\text{BCE}} + \lambda_{\text{InfoNCE}}\mathcal{L}_{\text{InfoNCE}}$ across all 5 folds.
+    \item \textbf{Tier 4 --- Worst-Student-Oriented DMKD:} Activate bidirectional dynamic mutual distillation with Random Feature Drop-and-Replace ($p = 0.5$) and evaluate standalone single-modality 3D MRI inference across all 5 folds.
+    \item \textbf{Statistical Significance \& Latent Space Analysis:} Conduct paired Wilcoxon signed-rank / DeLong tests across Tiers 1--4 and generate t-SNE/UMAP projections demonstrating cross-modal feature alignment between 3D MRI embeddings and 2D TVUS prototypes.
+\end{enumerate}
+
+% ==============================================================================
+% REFERENCES (IEEE STYLE)
+% ==============================================================================
+\begin{thebibliography}{12}
+\addcontentsline{toc}{chapter}{References}
+
+\bibitem{who2023}
+World Health Organization, ``Endometriosis Fact Sheet,'' WHO, Geneva, Switzerland, 2023. [Online]. Available: \url{https://www.who.int/news-room/fact-sheets/detail/endometriosis}
+
+\bibitem{alsaad2026}
+R.~AlSaad \textit{et al.}, ``Artificial intelligence in endometriosis imaging: A scoping review of diagnostic accuracy, validation rigor, and clinical translation,'' \textit{npj Digit. Med.}, vol.~9, 2026.
+
+\bibitem{zhang2025}
+Y.~Zhang \textit{et al.}, ``Uterus-centered region-of-interest localization for unpaired multi-modal endometriosis classification,'' \textit{Comput. Med. Imaging Graph.}, vol.~120, Art.~no.~102575, 2025.
+
+\bibitem{zhang2026}
+Y.~Zhang \textit{et al.}, ``EndoFusion: Worst-student-oriented dynamic mutual knowledge distillation for cross-modal medical inference,'' \textit{Artif. Intell. Med.}, vol.~160, Art.~no.~103503, 2026.
+
+\bibitem{zhao2022}
+Q.~Zhao \textit{et al.}, ``MMOTU: A multi-modality ovarian tumor ultrasound image dataset for unsupervised cross-domain semantic segmentation,'' \textit{Pattern Recognit.}, vol.~123, Art.~no.~108398, 2022.
+
+\bibitem{zhang2026rad}
+L.~Zhang \textit{et al.}, ``Multi-sequence MRI radiomics and machine learning for non-invasive classification of ovarian endometrioma,'' \textit{Eur. Radiol.}, vol.~36, pp.~1120--1132, 2026.
+
+\bibitem{xie2026}
+M.~Xie \textit{et al.}, ``Ensemble deep radiomics for differentiating ovarian endometrioma from hemorrhagic cysts on pelvic MRI,'' \textit{J. Magn. Reson. Imaging}, vol.~63, no.~2, pp.~485--497, 2026.
+
+\bibitem{enamorado2025}
+C.~Enamorado-D\'iaz \textit{et al.}, ``Automated deep learning classification of pelvic endometriosis phenotypes using T2-weighted MRI,'' \textit{Insights Imaging}, vol.~16, Art.~no.~44, 2025.
+
+\bibitem{kang2026}
+X.~Kang \textit{et al.}, ``Cross-modal MRI ovary segmentation in endometriosis using unpaired TVUS prototype priors,'' \textit{arXiv preprint arXiv:2608.18515}, 2026.
+
+\bibitem{liang2025}
+X.~Liang \textit{et al.}, ``UT-EndoMRI: A multi-modal pelvic MRI dataset for deep learning-based pelvic organ and lesion segmentation in endometriosis,'' \textit{Sci. Data}, vol.~12, 2025.
+
+\bibitem{chen2019}
+S.~Chen, K.~Ma, and Y.~Zheng, ``Med3D: Transfer learning for 3D medical image analysis,'' \textit{arXiv preprint arXiv:1904.00625}, 2019.
+
+\bibitem{cardoso2022}
+M.~J.~Cardoso \textit{et al.}, ``MONAI: An open-source framework for deep learning in healthcare,'' \textit{arXiv preprint arXiv:2211.02701}, 2022.
+
+\end{thebibliography}
+
+\end{document}
